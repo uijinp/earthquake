@@ -1,6 +1,6 @@
 # HANDOFF — 전세계 실시간 지진 관제 대시보드 (Quake Watch)
 
-> 최종 갱신: 2026-07-19 19:05 / by Grok
+> 최종 갱신: 2026-07-19 19:10 / by Grok
 
 ## 목표
 
@@ -25,6 +25,7 @@
 ### 2. 기술 스택
 
 - Vite + React + TypeScript, Leaflet + react-leaflet, CSS 변수 다크 테마, SVG 히스토그램
+- 단위 테스트: Vitest (`npm test`)
 
 ### 3. 컴포넌트 구조
 
@@ -34,8 +35,9 @@ src/
   state/
     useEarthquakes.ts   # USGS 폴링 + EMSC WS + 병합/알림
     emsc.ts             # parseEmscMessage, isNearDuplicate
+    emsc.test.ts        # 단위 테스트
     types.ts
-  components/           # Header, QuakeMap, FeedPanel, StatsPanel, Footer, QuakePopup
+  components/
   utils/format.ts
   styles/theme.css
   index.css
@@ -47,44 +49,44 @@ src/
 - [x] 프로젝트 스캐폴딩 + 다크 테마 3분할 레이아웃
 - [x] USGS 폴링 훅 (60s, dedup, M5+ 알림/사운드)
 - [x] QuakeMap / FeedPanel / StatsPanel / 알림 배너
-- [x] EMSC WebSocket 연동 — `src/state/emsc.ts` + `useEarthquakes.ts`, 지수 백오프 재연결, near-dup 병합
-- [x] UX 폴리시 — 로딩 스켈레톤, 빈 피드 안내, 지도 로딩 오버레이, 모바일 레이아웃 개선
-- [x] README 프로젝트 설명으로 교체
-- [ ] **← 다음 작업**: (선택) 단위 테스트 — `src/state/emsc.ts`의 `parseEmscMessage` / `isNearDuplicate` 케이스
-- [ ] (선택) 모바일에서 좌측 Overview 접기/펼치기 토글
+- [x] EMSC WebSocket 연동
+- [x] UX 폴리시
+- [x] README 교체
+- [x] 리뷰 이슈 #1 — EMSC `update` 반영 (목록에 있으면 필드 갱신; M5+ 상향 돌파 시에만 알림)
+- [x] 리뷰 이슈 #2 — `newIds` highlight 타이머 unmount 시 clear
+- [x] 리뷰 이슈 #3 — `fetchFeed` pool 1회 계산으로 O(n²) 제거
+- [x] `parseEmscMessage` / `isNearDuplicate` 단위 테스트 (13 cases, vitest)
+- [ ] **← 다음 작업**: (선택) 모바일에서 좌측 Overview 접기/펼치기 토글
 - [ ] (선택) 배포 (GitHub Pages / Cloudflare Pages 등 정적 호스팅)
 
 ## 방금 한 일 + 결정 이유
 
-- EMSC 메시지 포맷은 공식 listener 기준: `{ action, data: GeoJSON Feature }` with ISO `time`, `flynn_region`, `unid`
-- EMSC 이벤트 id를 `emsc:{unid}`로 네임스페이스 — USGS id 충돌 방지
-- USGS 목록을 주 카탈로그로 두고, EMSC는 near-duplicate가 아닐 때만 extras로 병합 — 소켓 끊겨도 대시보드 유지
-- 재연결: 1s부터 2^n, 최대 60s. 브라우저 WebSocket은 ping frame API 없음 → 서버 close 시 재연결에 의존
-- UX: 첫 USGS 로드 전 피드 스켈레톤 + 통계 스켈레톤 + 지도 오버레이; 필터로 비었을 때 안내 문구 분기
-- `npm run build` 통과 확인
+- 리뷰 이슈 3건 수정 + vitest 도입
+- EMSC update: `emscRef`에 동일 id가 있으면 필드 교체. known-only(USGS near-dup 흡수)는 skip
+- 갱신 시 재알림 금지, **단 mag가 ALERT_MAG(5.0)를 아래에서 위로 넘는 경우만** 알림 — 초기 저평가 후 상향 발표 대응
+- `npm test` 13 passed, `npm run build` 통과
 
 ## 핵심 결정
 
 | 결정 | 이유 | 대안(기각) |
 |---|---|---|
-| USGS 폴링 = 주 카탈로그, EMSC = push 보조 | 안정적 목록 + 실시간성 보완; 소켓 단독은 취약 | WebSocket 단독 |
-| near-duplicate 병합 (~3분/0.5°/mag1) | 기관 간 id 매핑 API 없이 이중 표시 완화 | EventID WS 매핑 (복잡도↑) |
-| React 내장 상태 (훅 직접) | 단일 스트림 | Redux/Zustand |
-| 백엔드 없음 | 공개 API CORS 허용 | Node 프록시 |
+| USGS 폴링 = 주 카탈로그, EMSC = push 보조 | 소켓 끊겨도 대시보드 유지 | WebSocket 단독 |
+| near-duplicate 병합 (~3분/0.5°/mag1) | 기관 간 id 매핑 없이 이중 표시 완화 | EventID WS 매핑 |
+| EMSC update 시 M5+ 신규 돌파만 알림 | 일상 규모 수정 스팸 방지 + 실제 강진 상향은 알림 | 모든 update 알림 / 완전 무알림 |
+| Vitest for pure helpers | 훅/DOM 없이 emsc.ts 검증 | 테스트 없음 |
 
 ## 주의사항 / 실패한 시도
 
-- `npm create vite@latest .` — 비어 있지 않은 디렉터리에서 취소 → `/tmp` 스캐폴드 후 복사
-- `.omc/` — 건드리지 말 것 (gitignore)
-- USGS `all_month` 미사용 (성능)
-- AudioContext 비프음은 사용자 제스처 후 사운드 토글 시에만 안정적
-- EMSC geometry depth가 음수로 올 수 있음 → `Math.abs(properties.depth)` 사용
-- StrictMode 개발 모드에서 WS effect 이중 실행 → cleanup에서 `onclose=null` 후 close로 재연결 폭주 방지
+- `npm create vite@latest .` — 비어 있지 않은 디렉터리 취소 → `/tmp` 복사
+- `.omc/` — 건드리지 말 것
+- EMSC geometry depth 음수 가능 → `Math.abs(properties.depth)`
+- StrictMode WS 이중 실행 → cleanup에서 `onclose=null` 후 close
 
 ## 환경 메모
 
 - 실행: `npm run dev`
-- 빌드: `npm run build` (통과: 2026-07-19)
+- 빌드: `npm run build`
+- 테스트: `npm test`
 - 환경변수: 없음
 - USGS: `.../summary/{all_hour|all_day|all_week}.geojson`
 - EMSC WS: `wss://www.seismicportal.eu/standing_order/websocket`

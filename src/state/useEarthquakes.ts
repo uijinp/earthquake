@@ -118,11 +118,21 @@ export function useEarthquakes() {
   const filtersRef = useRef(filters)
   const usgsRef = useRef(usgsQuakes)
   const emscRef = useRef(emscQuakes)
+  const highlightTimersRef = useRef<Set<number>>(new Set())
 
   soundEnabledRef.current = soundEnabled
   filtersRef.current = filters
   usgsRef.current = usgsQuakes
   emscRef.current = emscQuakes
+
+  // Clear NEW-highlight timers on unmount (issue #2)
+  useEffect(() => {
+    const timers = highlightTimersRef.current
+    return () => {
+      for (const id of timers) window.clearTimeout(id)
+      timers.clear()
+    }
+  }, [])
 
   const markNewAndMaybeAlert = useCallback((fresh: Earthquake[]) => {
     if (fresh.length === 0) return
@@ -132,13 +142,16 @@ export function useEarthquakes() {
       for (const q of fresh) n.add(q.id)
       return n
     })
-    window.setTimeout(() => {
+
+    const timer = window.setTimeout(() => {
+      highlightTimersRef.current.delete(timer)
       setNewIds((prev) => {
         const n = new Set(prev)
         for (const q of fresh) n.delete(q.id)
         return n
       })
     }, NEW_HIGHLIGHT_MS)
+    highlightTimersRef.current.add(timer)
 
     const big = fresh
       .filter((q) => q.mag >= ALERT_MAG)
@@ -167,10 +180,10 @@ export function useEarthquakes() {
 
         const fresh: Earthquake[] = []
         if (!initialUsgsLoadRef.current) {
+          // Compute pool once (issue #3 — avoid O(n²) merge per candidate)
+          const pool = mergeCatalogs(usgsRef.current, emscRef.current)
           for (const q of list) {
             if (knownIdsRef.current.has(q.id)) continue
-            // Skip if already seen via EMSC as a near-duplicate
-            const pool = mergeCatalogs(usgsRef.current, emscRef.current)
             if (pool.some((x) => isNearDuplicate(x, q))) {
               knownIdsRef.current.add(q.id)
               continue
@@ -236,13 +249,31 @@ export function useEarthquakes() {
     const handleMessage = (raw: string) => {
       const q = parseEmscMessage(raw)
       if (!q) return
-      if (knownIdsRef.current.has(q.id)) return
 
       const range = filtersRef.current.timeRange
       if (!withinRange(q, range)) {
         knownIdsRef.current.add(q.id)
         return
       }
+
+      // Issue #1: apply EMSC updates when this event is already in the EMSC list
+      const existing = emscRef.current.find((e) => e.id === q.id)
+      if (existing) {
+        setEmscQuakes((prev) =>
+          prev
+            .map((e) => (e.id === q.id ? q : e))
+            .filter((e) => withinRange(e, range)),
+        )
+        setLastUpdated(Date.now())
+        // No re-alert on routine revisions; only if mag newly crosses M5+
+        if (existing.mag < ALERT_MAG && q.mag >= ALERT_MAG) {
+          markNewAndMaybeAlert([q])
+        }
+        return
+      }
+
+      // Known but not in EMSC list (e.g. absorbed as USGS near-dup) → skip
+      if (knownIdsRef.current.has(q.id)) return
 
       const pool = mergeCatalogs(usgsRef.current, emscRef.current)
       if (pool.some((x) => isNearDuplicate(x, q))) {
