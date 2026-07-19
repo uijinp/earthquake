@@ -157,8 +157,16 @@ export function useEarthquakes() {
       .filter((q) => q.mag >= ALERT_MAG)
       .sort((a, b) => b.mag - a.mag)[0]
     if (big) {
-      setAlert({ id: big.id, mag: big.mag, place: big.place, time: big.time })
-      setFocusTarget(big)
+      // Alert banner + selection only — do NOT auto flyTo.
+      // Auto-fly was yanking the map every poll (e.g. toward Indian Ocean).
+      setAlert({
+        id: big.id,
+        mag: big.mag,
+        place: big.place,
+        time: big.time,
+        lat: big.lat,
+        lon: big.lon,
+      })
       setSelectedId(big.id)
       if (soundEnabledRef.current) playAlertBeep()
     }
@@ -349,7 +357,27 @@ export function useEarthquakes() {
 
   const selectQuake = useCallback((q: Earthquake) => {
     setSelectedId(q.id)
-    setFocusTarget(q)
+    // New object each time so FocusController re-fires even for same id
+    setFocusTarget({ ...q })
+  }, [])
+
+  const focusAlert = useCallback(() => {
+    setAlert((current) => {
+      if (!current) return current
+      setSelectedId(current.id)
+      setFocusTarget({
+        id: current.id,
+        time: current.time,
+        lat: current.lat,
+        lon: current.lon,
+        depthKm: 0,
+        mag: current.mag,
+        place: current.place,
+        url: '',
+        source: 'usgs',
+      })
+      return current
+    })
   }, [])
 
   const clearFocus = useCallback(() => setFocusTarget(null), [])
@@ -370,6 +398,7 @@ export function useEarthquakes() {
     focusTarget,
     clearFocus,
     selectQuake,
+    focusAlert,
     alert,
     dismissAlert,
     soundEnabled,

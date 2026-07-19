@@ -22,6 +22,7 @@ export default function App() {
         emscStatus={state.emscStatus}
         alert={state.alert}
         onDismissAlert={state.dismissAlert}
+        onFocusAlert={state.focusAlert}
         soundEnabled={state.soundEnabled}
         onToggleSound={() => state.setSoundEnabled((v) => !v)}
         onRefresh={state.refresh}

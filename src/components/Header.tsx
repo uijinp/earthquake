@@ -7,6 +7,7 @@ type Props = {
   emscStatus: EmscStatus
   alert: AlertState
   onDismissAlert: () => void
+  onFocusAlert: () => void
   soundEnabled: boolean
   onToggleSound: () => void
   onRefresh: () => void
@@ -43,6 +44,7 @@ export function Header({
   emscStatus,
   alert,
   onDismissAlert,
+  onFocusAlert,
   soundEnabled,
   onToggleSound,
   onRefresh,
@@ -80,8 +82,16 @@ export function Header({
       {alert && (
         <div className="alert-banner" role="alert">
           <span className="alert-pulse" aria-hidden />
-          <span className="alert-tag">M{formatMag(alert.mag)}</span>
-          <span className="alert-text">{alert.place}</span>
+          <button
+            type="button"
+            className="alert-body"
+            onClick={onFocusAlert}
+            title="Jump to event on map"
+          >
+            <span className="alert-tag">M{formatMag(alert.mag)}</span>
+            <span className="alert-text">{alert.place}</span>
+            <span className="alert-jump mono">JUMP →</span>
+          </button>
           <button
             type="button"
             className="alert-dismiss"

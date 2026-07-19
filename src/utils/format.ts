@@ -88,3 +88,14 @@ export function relativeTime(ms: number, now = Date.now()): string {
 export function isRecent(q: Earthquake, withinMs = 60 * 60 * 1000): boolean {
   return Date.now() - q.time <= withinMs
 }
+
+/**
+ * Place a longitude on the world-copy nearest to the current map center.
+ * Fixes "Asia + Americas not on same view" when the antimeridian is crossed.
+ */
+export function wrapLonToView(lon: number, viewCenterLon: number): number {
+  let x = lon
+  while (x - viewCenterLon > 180) x -= 360
+  while (x - viewCenterLon < -180) x += 360
+  return x
+}

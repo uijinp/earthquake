@@ -28,4 +28,6 @@ export type AlertState = {
   mag: number
   place: string
   time: number
+  lat: number
+  lon: number
 } | null

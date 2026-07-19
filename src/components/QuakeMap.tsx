@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CircleMarker,
   MapContainer,
@@ -8,7 +8,13 @@ import {
   useMapEvents,
 } from 'react-leaflet'
 import type { Earthquake } from '../state/types'
-import { formatMag, isRecent, magColor, magRadius } from '../utils/format'
+import {
+  formatMag,
+  isRecent,
+  magColor,
+  magRadius,
+  wrapLonToView,
+} from '../utils/format'
 import { QuakePopup } from './QuakePopup'
 
 type Props = {
@@ -22,6 +28,10 @@ type Props = {
   onFocusHandled: () => void
 }
 
+/** Pacific-centered default so Ring of Fire (Asia + Americas) shares one view */
+const DEFAULT_CENTER: [number, number] = [15, 150]
+const DEFAULT_ZOOM = 2
+
 function FocusController({
   target,
   onDone,
@@ -30,13 +40,17 @@ function FocusController({
   onDone: () => void
 }) {
   const map = useMap()
+
   useEffect(() => {
     if (!target) return
-    map.flyTo([target.lat, target.lon], Math.max(map.getZoom(), 5), {
-      duration: 1.15,
+    // Wrap into the current world-copy so flyTo doesn't leap across the antimeridian
+    const lon = wrapLonToView(target.lon, map.getCenter().lng)
+    map.flyTo([target.lat, lon], Math.max(map.getZoom(), 4), {
+      duration: 1.0,
     })
     onDone()
   }, [target, map, onDone])
+
   return null
 }
 
@@ -44,37 +58,72 @@ function ResizeInvalidator() {
   const map = useMap()
   useEffect(() => {
     const el = map.getContainer().parentElement ?? map.getContainer()
+    let timer = 0
     const ro = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false })
+      // Debounce — avoid layout thrash during poll UI updates
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        map.invalidateSize({ animate: false })
+      }, 120)
     })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      window.clearTimeout(timer)
+    }
   }, [map])
   return null
 }
 
-function CoordTracker({
-  onMove,
+function ViewTracker({
+  onViewChange,
 }: {
-  onMove: (lat: number, lon: number, zoom: number) => void
+  onViewChange: (lat: number, lon: number, zoom: number) => void
 }) {
+  const onViewChangeRef = useRef(onViewChange)
+  onViewChangeRef.current = onViewChange
+
   const map = useMapEvents({
     mousemove(e) {
-      onMove(e.latlng.lat, e.latlng.lng, map.getZoom())
-    },
-    zoomend() {
-      const c = map.getCenter()
-      onMove(c.lat, c.lng, map.getZoom())
+      onViewChangeRef.current(e.latlng.lat, e.latlng.lng, map.getZoom())
     },
     moveend() {
       const c = map.getCenter()
-      onMove(c.lat, c.lng, map.getZoom())
+      onViewChangeRef.current(c.lat, c.lng, map.getZoom())
+    },
+    zoomend() {
+      const c = map.getCenter()
+      onViewChangeRef.current(c.lat, c.lng, map.getZoom())
     },
   })
+
   useEffect(() => {
     const c = map.getCenter()
-    onMove(c.lat, c.lng, map.getZoom())
-  }, [map, onMove])
+    onViewChangeRef.current(c.lat, c.lng, map.getZoom())
+  }, [map])
+
+  return null
+}
+
+/** Keep a stable center-lon ref for wrapping markers without re-mounting MapContainer */
+function CenterLonSync({ onCenterLon }: { onCenterLon: (lon: number) => void }) {
+  const map = useMap()
+  const onCenterLonRef = useRef(onCenterLon)
+  onCenterLonRef.current = onCenterLon
+
+  useMapEvents({
+    moveend() {
+      onCenterLonRef.current(map.getCenter().lng)
+    },
+    zoomend() {
+      onCenterLonRef.current(map.getCenter().lng)
+    },
+  })
+
+  useEffect(() => {
+    onCenterLonRef.current(map.getCenter().lng)
+  }, [map])
+
   return null
 }
 
@@ -88,7 +137,21 @@ export function QuakeMap({
   onHover,
   onFocusHandled,
 }: Props) {
-  const [cursor, setCursor] = useState({ lat: 20, lon: 0, zoom: 2 })
+  const [cursor, setCursor] = useState({
+    lat: DEFAULT_CENTER[0],
+    lon: DEFAULT_CENTER[1],
+    zoom: DEFAULT_ZOOM,
+  })
+  // View longitude used to place markers on the correct world-copy
+  const [viewLon, setViewLon] = useState(DEFAULT_CENTER[1])
+
+  const handleViewChange = useCallback((lat: number, lon: number, zoom: number) => {
+    setCursor({ lat, lon, zoom })
+  }, [])
+
+  const handleCenterLon = useCallback((lon: number) => {
+    setViewLon((prev) => (Math.abs(prev - lon) < 0.0001 ? prev : lon))
+  }, [])
 
   const sorted = useMemo(
     () => [...earthquakes].sort((a, b) => a.mag - b.mag),
@@ -100,11 +163,12 @@ export function QuakeMap({
   return (
     <div className="map-shell">
       <MapContainer
-        center={[20, 0]}
-        zoom={2}
+        center={DEFAULT_CENTER}
+        zoom={DEFAULT_ZOOM}
         minZoom={2}
         maxZoom={12}
-        worldCopyJump
+        // worldCopyJump caused "snap back" toward the prime-meridian world copy
+        worldCopyJump={false}
         className="quake-map"
         zoomControl
       >
@@ -121,9 +185,8 @@ export function QuakeMap({
         />
         <FocusController target={focusTarget} onDone={onFocusHandled} />
         <ResizeInvalidator />
-        <CoordTracker
-          onMove={(lat, lon, zoom) => setCursor({ lat, lon, zoom })}
-        />
+        <ViewTracker onViewChange={handleViewChange} />
+        <CenterLonSync onCenterLon={handleCenterLon} />
 
         {sorted.map((q) => {
           const color = magColor(q.mag)
@@ -134,12 +197,14 @@ export function QuakeMap({
           const isNew = newIds.has(q.id)
           const showRing = recent || q.mag >= 5 || isNew || isSel || isHover
           const ringR = radius * (isHover || isSel ? 2.4 : isNew ? 2.8 : 2.1)
+          // Wrap each marker into the current view's longitude range
+          const lon = wrapLonToView(q.lon, viewLon)
 
           return (
             <Fragment key={q.id}>
               {showRing && (
                 <CircleMarker
-                  center={[q.lat, q.lon]}
+                  center={[q.lat, lon]}
                   radius={ringR}
                   pathOptions={{
                     color,
@@ -158,7 +223,7 @@ export function QuakeMap({
                 />
               )}
               <CircleMarker
-                center={[q.lat, q.lon]}
+                center={[q.lat, lon]}
                 radius={isHover || isSel ? radius * 1.25 : radius}
                 pathOptions={{
                   color: isSel || isHover ? '#ffffff' : color,
@@ -189,7 +254,6 @@ export function QuakeMap({
         })}
       </MapContainer>
 
-      {/* HUD chrome */}
       <div className="map-hud" aria-hidden>
         <div className="hud-corner tl" />
         <div className="hud-corner tr" />
@@ -201,7 +265,7 @@ export function QuakeMap({
         {selected && (
           <div className="hud-target-banner mono">
             <span className="hud-target-tag">LOCK</span>
-            <span className={`hud-target-mag`} style={{ color: magColor(selected.mag) }}>
+            <span className="hud-target-mag" style={{ color: magColor(selected.mag) }}>
               M{formatMag(selected.mag)}
             </span>
             <span className="hud-target-place">{selected.place}</span>
@@ -213,12 +277,8 @@ export function QuakeMap({
       </div>
 
       <div className="map-readout mono">
-        <span>
-          LAT {cursor.lat.toFixed(3)}°
-        </span>
-        <span>
-          LON {cursor.lon.toFixed(3)}°
-        </span>
+        <span>LAT {cursor.lat.toFixed(3)}°</span>
+        <span>LON {cursor.lon.toFixed(3)}°</span>
         <span>Z {cursor.zoom.toFixed(1)}</span>
         <span className="readout-count">{earthquakes.length} PLOTTED</span>
       </div>
