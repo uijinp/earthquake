@@ -8,7 +8,8 @@ type Props = {
 }
 
 export function EventTicker({ earthquakes, newIds, onSelect }: Props) {
-  const items = earthquakes.slice(0, 16)
+  // Keep marquee light: newest 10 of M≥2.5 (or whatever is in the filtered list)
+  const items = earthquakes.filter((q) => q.mag >= 2.5).slice(0, 10)
   if (items.length === 0) return null
 
   // Duplicate strip for seamless CSS marquee

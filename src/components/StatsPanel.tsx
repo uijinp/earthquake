@@ -244,7 +244,12 @@ export function StatsPanel({
               </button>
             ))}
           </div>
-          <p className="filter-hint">Click histogram bins or M5+ tile to filter · click Events to reset</p>
+          <p className="filter-hint">
+            Click histogram bins or M5+ tile to filter · click Events to reset
+            {filters.timeRange === 'week' && (
+              <> · 7d uses USGS ≥M2.5 feed (memory-safe)</>
+            )}
+          </p>
         </section>
 
         <section className="panel-section">

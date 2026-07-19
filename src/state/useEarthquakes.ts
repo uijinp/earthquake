@@ -14,10 +14,34 @@ import type {
   TimeRange,
 } from './types'
 
-const USGS_FEEDS: Record<TimeRange, string> = {
-  hour: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson',
-  day: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson',
-  week: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson',
+const USGS_BASE = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary'
+
+/** Week floor — all_week is ~2k+ events and very heavy in the browser */
+export const WEEK_MIN_MAG_FLOOR = 2.5
+
+/**
+ * Pick the lightest USGS feed that still covers the active filter.
+ * Prefer magnitude-threshold feeds over all_* for day/week.
+ */
+export function pickUsgsFeedUrl(timeRange: TimeRange, minMag: number): string {
+  if (timeRange === 'hour') {
+    return `${USGS_BASE}/all_hour.geojson`
+  }
+  if (timeRange === 'day') {
+    if (minMag >= 4.5) return `${USGS_BASE}/4.5_day.geojson`
+    if (minMag >= 2.5) return `${USGS_BASE}/2.5_day.geojson`
+    return `${USGS_BASE}/all_day.geojson`
+  }
+  // week: never all_week
+  if (minMag >= 4.5) return `${USGS_BASE}/4.5_week.geojson`
+  return `${USGS_BASE}/2.5_week.geojson`
+}
+
+export function normalizeFilters(f: Filters): Filters {
+  if (f.timeRange === 'week' && f.minMag < WEEK_MIN_MAG_FLOOR) {
+    return { ...f, minMag: WEEK_MIN_MAG_FLOOR }
+  }
+  return f
 }
 
 const TIME_RANGE_MS: Record<TimeRange, number> = {
@@ -99,7 +123,7 @@ function mergeCatalogs(usgs: Earthquake[], emsc: Earthquake[]): Earthquake[] {
 }
 
 export function useEarthquakes() {
-  const [filters, setFilters] = useState<Filters>({ minMag: 0, timeRange: 'day' })
+  const [filters, setFiltersState] = useState<Filters>({ minMag: 0, timeRange: 'day' })
   const [usgsQuakes, setUsgsQuakes] = useState<Earthquake[]>([])
   const [emscQuakes, setEmscQuakes] = useState<Earthquake[]>([])
   const [status, setStatus] = useState<ConnectionStatus>('idle')
@@ -119,6 +143,10 @@ export function useEarthquakes() {
   const usgsRef = useRef(usgsQuakes)
   const emscRef = useRef(emscQuakes)
   const highlightTimersRef = useRef<Set<number>>(new Set())
+
+  const setFilters = useCallback((f: Filters) => {
+    setFiltersState(normalizeFilters(f))
+  }, [])
 
   soundEnabledRef.current = soundEnabled
   filtersRef.current = filters
@@ -173,10 +201,11 @@ export function useEarthquakes() {
   }, [])
 
   const fetchFeed = useCallback(
-    async (timeRange: TimeRange, signal?: AbortSignal) => {
+    async (timeRange: TimeRange, minMag: number, signal?: AbortSignal) => {
       setStatus((s) => (s === 'connected' ? s : 'loading'))
       try {
-        const res = await fetch(USGS_FEEDS[timeRange], { signal })
+        const url = pickUsgsFeedUrl(timeRange, minMag)
+        const res = await fetch(url, { signal })
         if (!res.ok) throw new Error(`USGS HTTP ${res.status}`)
         const data = (await res.json()) as UsgsResponse
         const list: Earthquake[] = []
@@ -223,21 +252,24 @@ export function useEarthquakes() {
     [markNewAndMaybeAlert],
   )
 
-  // USGS polling — primary catalog
+  // USGS polling — primary catalog (re-fetch when range or mag floor feed changes)
+  const feedKey = pickUsgsFeedUrl(filters.timeRange, filters.minMag)
   useEffect(() => {
     knownIdsRef.current = new Set()
     initialUsgsLoadRef.current = true
     setEmscQuakes([])
     const ac = new AbortController()
-    void fetchFeed(filters.timeRange, ac.signal)
+    const { timeRange, minMag } = filtersRef.current
+    void fetchFeed(timeRange, minMag, ac.signal)
     const timer = window.setInterval(() => {
-      void fetchFeed(filters.timeRange)
+      const f = filtersRef.current
+      void fetchFeed(f.timeRange, f.minMag)
     }, POLL_MS)
     return () => {
       ac.abort()
       window.clearInterval(timer)
     }
-  }, [filters.timeRange, fetchFeed])
+  }, [feedKey, fetchFeed])
 
   // EMSC WebSocket — realtime push (best-effort; app works without it)
   useEffect(() => {
@@ -405,7 +437,7 @@ export function useEarthquakes() {
     setSoundEnabled,
     stats,
     isInitialLoading,
-    refresh: () => void fetchFeed(filters.timeRange),
+    refresh: () => void fetchFeed(filters.timeRange, filters.minMag),
   }
 }
 

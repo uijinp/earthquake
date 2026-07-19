@@ -693,6 +693,18 @@
 }
 
 /* Feed */
+.feed-virtual {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.feed-virtual-inner {
+  position: relative;
+  width: 100%;
+}
+
 .feed-list {
   list-style: none;
   margin: 0;
@@ -700,6 +712,25 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+
+.feed-list-virtual {
+  overflow: visible;
+  flex: none;
+  padding-top: 0;
+  padding-bottom: 0;
+  will-change: transform;
+}
+
+.feed-list-virtual .feed-item {
+  height: 100%;
+  margin-bottom: 0;
+  box-sizing: border-box;
+}
+
+.quake-canvas-layer {
+  /* Canvas sits inside the Leaflet container for hit-testing */
+  touch-action: none;
 }
 
 .feed-empty-state {
@@ -840,20 +871,7 @@
   border-radius: 3px;
 }
 
-.feed-row-enter {
-  animation: feed-in 0.35s ease-out both;
-}
-
-@keyframes feed-in {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
+/* Row enter animation removed — virtualized lists re-mount windows often */
 
 .feed-item {
   width: 100%;
