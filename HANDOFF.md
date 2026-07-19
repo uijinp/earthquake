@@ -1,6 +1,6 @@
 # HANDOFF — 전세계 실시간 지진 관제 대시보드 (Quake Watch)
 
-> 최종 갱신: 2026-07-19 19:10 / by Grok
+> 최종 갱신: 2026-07-19 19:15 / by Grok
 
 ## 목표
 
@@ -10,83 +10,46 @@
 필터가 배치되며, 다크 테마의 관제센터 느낌으로 디자인한다.
 새 지진(특히 M5.0+)이 감지되면 상단 알림 배너와 (옵션) 사운드로 알린다.
 
-## 설계
+## 설계 요약
 
-### 1. 데이터 소스
-
-| 소스 | 용도 | 비고 |
-|---|---|---|
-| USGS GeoJSON Feed (기본) | 주기 폴링 | `all_hour` / `all_day` / `all_week`, 60s |
-| EMSC SeismicPortal WebSocket | 실시간 push | `wss://www.seismicportal.eu/standing_order/websocket`. 실패 시 폴링만으로 동작 |
-
-- 이벤트 dedup: USGS `id` + EMSC `emsc:{unid}` + 시공간 near-duplicate (~3분 / 0.5° / mag 1.0)
-- 데이터 모델: `{ id, time, lat, lon, depthKm, mag, place, url, source }`
-
-### 2. 기술 스택
-
-- Vite + React + TypeScript, Leaflet + react-leaflet, CSS 변수 다크 테마, SVG 히스토그램
-- 단위 테스트: Vitest (`npm test`)
-
-### 3. 컴포넌트 구조
-
-```
-src/
-  App.tsx
-  state/
-    useEarthquakes.ts   # USGS 폴링 + EMSC WS + 병합/알림
-    emsc.ts             # parseEmscMessage, isNearDuplicate
-    emsc.test.ts        # 단위 테스트
-    types.ts
-  components/
-  utils/format.ts
-  styles/theme.css
-  index.css
-```
+- USGS GeoJSON 60s 폴링 (주 카탈로그) + EMSC WebSocket push (보조)
+- Vite + React + TS + Leaflet, CSS 변수 다크 테마
+- near-dup: ~3분 / 0.5° / mag 1.0 · EMSC id `emsc:{unid}`
 
 ## 상태
 
-- [x] 설계 완료
-- [x] 프로젝트 스캐폴딩 + 다크 테마 3분할 레이아웃
-- [x] USGS 폴링 훅 (60s, dedup, M5+ 알림/사운드)
-- [x] QuakeMap / FeedPanel / StatsPanel / 알림 배너
-- [x] EMSC WebSocket 연동
-- [x] UX 폴리시
-- [x] README 교체
-- [x] 리뷰 이슈 #1 — EMSC `update` 반영 (목록에 있으면 필드 갱신; M5+ 상향 돌파 시에만 알림)
-- [x] 리뷰 이슈 #2 — `newIds` highlight 타이머 unmount 시 clear
-- [x] 리뷰 이슈 #3 — `fetchFeed` pool 1회 계산으로 O(n²) 제거
-- [x] `parseEmscMessage` / `isNearDuplicate` 단위 테스트 (13 cases, vitest)
-- [ ] **← 다음 작업**: (선택) 모바일에서 좌측 Overview 접기/펼치기 토글
-- [ ] (선택) 배포 (GitHub Pages / Cloudflare Pages 등 정적 호스팅)
+- [x] MVP 전체 (폴링, 지도, 피드, 통계, M5+ 알림, EMSC WS, UX 폴리시)
+- [x] 리뷰 이슈 #1–#3 수정 + vitest 13 cases
+- [x] 모바일 Overview 접기/펼치기 — `usePanelCollapsed`, 기본 접힘 + 요약 칩, Feed도 토글(기본 펼침)
+- [x] 배포 준비 — `vite base: './'`, `.github/workflows/deploy.yml` (GitHub Pages Actions)
+- [ ] **← 다음 작업**: GitHub remote 연결 후 Pages 소스 = GitHub Actions 로 첫 배포 (로컬에 remote 없음)
+- [ ] (선택) Cloudflare Pages / Netlify 연동
 
 ## 방금 한 일 + 결정 이유
 
-- 리뷰 이슈 3건 수정 + vitest 도입
-- EMSC update: `emscRef`에 동일 id가 있으면 필드 교체. known-only(USGS near-dup 흡수)는 skip
-- 갱신 시 재알림 금지, **단 mag가 ALERT_MAG(5.0)를 아래에서 위로 넘는 경우만** 알림 — 초기 저평가 후 상향 발표 대응
-- `npm test` 13 passed, `npm run build` 통과
+- Overview: 모바일 기본 **접힘** → 지도 세로 공간 확보, 접힌 헤더에 `count · max · M5+` 요약
+- Feed: 모바일 기본 **펼침**, 동일 토글 UX. 상태 키 `qw-overview-collapsed` / `qw-feed-collapsed` (localStorage)
+- 데스크톱(≥961px)은 항상 펼침, 토글 버튼 CSS로 숨김
+- 패널 접힘 시 Leaflet 타일 깨짐 방지: `ResizeInvalidator` + `ResizeObserver` → `invalidateSize`
+- 배포: remote 없어 실제 push/배포는 보류. 워크플로·base·README 절차만 준비
 
 ## 핵심 결정
 
 | 결정 | 이유 | 대안(기각) |
 |---|---|---|
-| USGS 폴링 = 주 카탈로그, EMSC = push 보조 | 소켓 끊겨도 대시보드 유지 | WebSocket 단독 |
-| near-duplicate 병합 (~3분/0.5°/mag1) | 기관 간 id 매핑 없이 이중 표시 완화 | EventID WS 매핑 |
-| EMSC update 시 M5+ 신규 돌파만 알림 | 일상 규모 수정 스팸 방지 + 실제 강진 상향은 알림 | 모든 update 알림 / 완전 무알림 |
-| Vitest for pure helpers | 훅/DOM 없이 emsc.ts 검증 | 테스트 없음 |
+| USGS 주 + EMSC 보조 | 소켓 실패에도 동작 | WS 단독 |
+| Vite `base: './'` | 레포명 몰라도 GH Pages/하위경로 호스팅 가능 | 하드코드 `/repo/` |
+| Overview 모바일 기본 접힘 | 지도 가시성 우선 | 기본 펼침 |
+| Feed 모바일 기본 펼침 | 실시간 목록 우선 | 둘 다 접힘 |
 
-## 주의사항 / 실패한 시도
+## 주의사항
 
-- `npm create vite@latest .` — 비어 있지 않은 디렉터리 취소 → `/tmp` 복사
-- `.omc/` — 건드리지 말 것
-- EMSC geometry depth 음수 가능 → `Math.abs(properties.depth)`
-- StrictMode WS 이중 실행 → cleanup에서 `onclose=null` 후 close
+- `.omc/` 건드리지 말 것
+- git remote 없음 — 배포는 사용자가 remote 추가 후 `git push` 필요
+- GitHub 저장소 Settings → Pages → Source를 **GitHub Actions**로 설정해야 워크플로 배포됨
 
 ## 환경 메모
 
-- 실행: `npm run dev`
-- 빌드: `npm run build`
-- 테스트: `npm test`
-- 환경변수: 없음
-- USGS: `.../summary/{all_hour|all_day|all_week}.geojson`
-- EMSC WS: `wss://www.seismicportal.eu/standing_order/websocket`
+- `npm run dev` / `npm test` / `npm run build` / `npm run preview`
+- 환경변수 없음
+- EMSC: `wss://www.seismicportal.eu/standing_order/websocket`

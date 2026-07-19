@@ -240,8 +240,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 14px 14px 10px;
   border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .panel-head h2 {
@@ -251,6 +253,63 @@
   text-transform: uppercase;
   color: var(--text-dim);
   font-weight: 600;
+}
+
+.panel-head-trail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.panel-summary {
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 52vw;
+}
+
+.panel-summary-sep {
+  margin: 0 4px;
+  opacity: 0.45;
+}
+
+.panel-toggle {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.panel-toggle:hover {
+  border-color: var(--border-bright);
+  color: var(--text);
+}
+
+.panel-toggle-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.panel-body-fill {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.panel-body-fill .feed-list,
+.panel-body-fill .feed-empty-state {
+  flex: 1;
 }
 
 .badge {
@@ -744,9 +803,9 @@
     overflow: auto;
   }
 
-  /* On mobile: map first, then a bottom drawer with stats + feed */
+  /* On mobile: map first, then stacked panels under it */
   .map-area {
-    min-height: 42vh;
+    min-height: 48vh;
     order: 0;
   }
 
@@ -762,6 +821,19 @@
     border-width: 0;
     border-top: 1px solid var(--border);
     max-height: 280px;
+  }
+
+  .panel-right.is-collapsed {
+    max-height: none;
+  }
+
+  .panel-toggle {
+    display: inline-flex;
+  }
+
+  /* More map room when both panels are collapsed */
+  .app-body:has(.panel-left.is-collapsed):has(.panel-right.is-collapsed) .map-area {
+    min-height: 70vh;
   }
 
   .stat-tiles {

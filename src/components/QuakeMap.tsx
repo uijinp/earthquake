@@ -36,6 +36,20 @@ function FocusController({
   return null
 }
 
+/** Keep tiles correct when side panels collapse / viewport changes */
+function ResizeInvalidator() {
+  const map = useMap()
+  useEffect(() => {
+    const el = map.getContainer().parentElement ?? map.getContainer()
+    const ro = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false })
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [map])
+  return null
+}
+
 export function QuakeMap({
   earthquakes,
   selectedId,
@@ -63,6 +77,7 @@ export function QuakeMap({
           subdomains="abcd"
         />
         <FocusController target={focusTarget} onDone={onFocusHandled} />
+        <ResizeInvalidator />
         {sorted.map((q) => {
           const color = magColor(q.mag)
           const radius = magRadius(q.mag)

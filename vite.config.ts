@@ -4,4 +4,7 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Relative base works for GitHub Pages project sites and most static hosts
+  // without hard-coding the repository name.
+  base: './',
 })

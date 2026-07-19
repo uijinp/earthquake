@@ -10,12 +10,14 @@ Global real-time earthquake operations dashboard. Dark SOC-style layout with an 
 - Left panel: event counts, max magnitude, M5+, filters, magnitude histogram
 - Right panel: live feed with NEW highlight; click flies the map to the event
 - Header: UTC/KST clocks, dual connection LEDs (USGS + EMSC), optional alert beep
+- **Mobile**: Overview defaults collapsed (more map space); both panels have Open/Hide toggles (preference stored in `localStorage`)
 
 ## Stack
 
 - Vite + React + TypeScript
 - Leaflet / react-leaflet
 - CSS variables (no UI framework)
+- Vitest for pure helper tests
 
 ## Setup
 
@@ -24,10 +26,10 @@ npm install
 npm run dev
 ```
 
-Build:
-
 ```bash
+npm test
 npm run build
+npm run preview   # serve dist locally
 ```
 
 No API keys or environment variables required. Browser talks directly to public USGS and EMSC endpoints.
@@ -41,6 +43,16 @@ No API keys or environment variables required. Browser talks directly to public 
 
 EMSC events are merged into the list when they are not near-duplicates of an existing USGS event (≈3 min / 0.5° / 1 mag).
 
+## Deploy (GitHub Pages)
+
+This repo includes `.github/workflows/deploy.yml`. Build uses a **relative** Vite `base` (`./`) so project sites work without hard-coding the repo name.
+
+1. Push this repo to GitHub (default branch `master` or `main`).
+2. **Settings → Pages → Build and deployment → Source**: *GitHub Actions*.
+3. Push to the default branch (or run the workflow manually). The action runs tests, builds, and deploys `dist/`.
+
+Other static hosts (Cloudflare Pages, Netlify, etc.): build command `npm run build`, output directory `dist`.
+
 ## Project layout
 
 ```
@@ -48,6 +60,7 @@ src/
   App.tsx
   state/useEarthquakes.ts   # poll + websocket + dedup + alerts
   state/emsc.ts             # EMSC parse + near-duplicate helper
+  hooks/usePanelCollapsed.ts
   components/               # Header, map, feed, stats, footer
   styles/theme.css
 ```
