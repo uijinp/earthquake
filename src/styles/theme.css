@@ -1,0 +1,143 @@
+:root {
+  /* SOC dark palette */
+  --bg-deep: #070b12;
+  --bg-panel: #0c121c;
+  --bg-panel-2: #101826;
+  --bg-elevated: #152033;
+  --border: #1e2d45;
+  --border-bright: #2a3f60;
+  --text: #e6eefc;
+  --text-dim: #8fa3c1;
+  --text-muted: #5e7394;
+  --accent: #3dd6c6;
+  --accent-dim: rgba(61, 214, 198, 0.15);
+  --warn: #f5c542;
+  --danger: #ff5c5c;
+  --orange: #ff9f43;
+  --green: #3ecf8e;
+  --led-on: #3ecf8e;
+  --led-off: #5e7394;
+  --led-error: #ff5c5c;
+  --led-loading: #f5c542;
+  --shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --font: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'IBM Plex Mono', 'SF Mono', ui-monospace, Menlo, monospace;
+  --header-h: 56px;
+  --footer-h: 32px;
+  --panel-w: 300px;
+  --radius: 8px;
+  --radius-sm: 4px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg-deep);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Magnitude colors */
+.mag-low {
+  color: var(--green);
+}
+.mag-mid {
+  color: var(--warn);
+}
+.mag-high {
+  color: var(--orange);
+}
+.mag-extreme {
+  color: var(--danger);
+}
+
+/* Leaflet dark overrides */
+.leaflet-container {
+  background: #0a1018;
+  font: inherit;
+  width: 100%;
+  height: 100%;
+}
+
+.leaflet-control-zoom a {
+  background: var(--bg-elevated) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(7, 11, 18, 0.75) !important;
+  color: var(--text-muted) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--text-dim) !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--bg-panel-2);
+  color: var(--text);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.leaflet-popup-tip {
+  background: var(--bg-panel-2);
+}
+
+.leaflet-popup-close-button {
+  color: var(--text-dim) !important;
+}
+
+/* Pulse glow on recent SVG circle markers */
+@keyframes quake-pulse-glow {
+  0%,
+  100% {
+    stroke-opacity: 0.9;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    stroke-opacity: 1;
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+}
+
+path.quake-circle.pulse {
+  animation: quake-pulse-glow 1.8s ease-in-out infinite;
+}
+
+path.quake-circle.selected {
+  stroke-width: 3;
+}
