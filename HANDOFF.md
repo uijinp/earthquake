@@ -1,6 +1,6 @@
 # HANDOFF — 전세계 실시간 지진 관제 대시보드 (Quake Watch)
 
-> 최종 갱신: 2026-07-19 19:15 / by Grok
+> 최종 갱신: 2026-07-19 19:25 / by Grok
 
 ## 목표
 
@@ -20,9 +20,11 @@
 
 - [x] MVP 전체 (폴링, 지도, 피드, 통계, M5+ 알림, EMSC WS, UX 폴리시)
 - [x] 리뷰 이슈 #1–#3 수정 + vitest 13 cases
+- [x] 수정 검증 (Claude Code, 2026-07-19 19:15) — 이슈 3건 모두 올바르게 수정 확인, `npm test` 13/13 통과, `npm run build` 통과
 - [x] 모바일 Overview 접기/펼치기 — `usePanelCollapsed`, 기본 접힘 + 요약 칩, Feed도 토글(기본 펼침)
 - [x] 배포 준비 — `vite base: './'`, `.github/workflows/deploy.yml` (GitHub Pages Actions)
-- [ ] **← 다음 작업**: GitHub remote 연결 후 Pages 소스 = GitHub Actions 로 첫 배포 (로컬에 remote 없음)
+- [x] GitHub remote 연결 및 push — `https://github.com/uijinp/earthquake.git`
+- [ ] **← 다음 작업**: GitHub Settings → Pages → Source = GitHub Actions 로 첫 배포 활성화
 - [ ] (선택) Cloudflare Pages / Netlify 연동
 
 ## 방금 한 일 + 결정 이유
@@ -44,8 +46,8 @@
 
 ## 주의사항
 
+- (경미·미수정) EMSC create 직후 같은 렌더 틱 안에 update가 오면 `emscRef`가 아직 이전 상태라 update가 skip될 수 있음 — `useEarthquakes.ts` `handleMessage()`의 `emscRef.current.find(...)`. 실전 빈도 극히 낮아 보류 판단 (Claude Code 검토)
 - `.omc/` 건드리지 말 것
-- git remote 없음 — 배포는 사용자가 remote 추가 후 `git push` 필요
 - GitHub 저장소 Settings → Pages → Source를 **GitHub Actions**로 설정해야 워크플로 배포됨
 
 ## 환경 메모
