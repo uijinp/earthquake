@@ -1,3 +1,5 @@
+import { useCallback, useState } from 'react'
+import { EventTicker } from './components/EventTicker'
 import { FeedPanel } from './components/FeedPanel'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
@@ -7,9 +9,14 @@ import { useEarthquakes } from './state/useEarthquakes'
 
 export default function App() {
   const state = useEarthquakes()
+  const [hoverId, setHoverId] = useState<string | null>(null)
+
+  const onHover = useCallback((id: string | null) => {
+    setHoverId(id)
+  }, [])
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${state.alert ? 'has-alert' : ''}`}>
       <Header
         status={state.status}
         emscStatus={state.emscStatus}
@@ -34,16 +41,24 @@ export default function App() {
             <div className="map-loading-overlay" aria-live="polite">
               <div className="map-loading-card">
                 <span className="spinner" aria-hidden />
-                <span>Loading USGS feed…</span>
+                <span>Acquiring seismic feed…</span>
               </div>
             </div>
           )}
           <QuakeMap
             earthquakes={state.earthquakes}
             selectedId={state.selectedId}
+            hoverId={hoverId}
+            newIds={state.newIds}
             focusTarget={state.focusTarget}
             onSelect={state.selectQuake}
+            onHover={onHover}
             onFocusHandled={state.clearFocus}
+          />
+          <EventTicker
+            earthquakes={state.earthquakes}
+            newIds={state.newIds}
+            onSelect={state.selectQuake}
           />
         </main>
 
@@ -51,7 +66,9 @@ export default function App() {
           earthquakes={state.earthquakes}
           newIds={state.newIds}
           selectedId={state.selectedId}
+          hoverId={hoverId}
           onSelect={state.selectQuake}
+          onHover={onHover}
           isLoading={state.isInitialLoading}
           minMag={state.filters.minMag}
         />

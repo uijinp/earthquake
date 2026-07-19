@@ -55,12 +55,13 @@ export function Header({
   }, [])
 
   return (
-    <header className="app-header">
+    <header className={`app-header ${alert ? 'is-alerting' : ''}`}>
+      <div className="header-scan" aria-hidden />
       <div className="brand">
         <span className="brand-mark" aria-hidden />
         <div>
           <div className="brand-title">QUAKE WATCH</div>
-          <div className="brand-sub">Global Seismic Operations</div>
+          <div className="brand-sub">Global Seismic Operations · SOC</div>
         </div>
       </div>
 
@@ -69,6 +70,7 @@ export function Header({
           <span className="clock-label">UTC</span>
           <span className="clock-value mono">{formatClock(now, 'UTC')}</span>
         </div>
+        <div className="clock clock-divider" aria-hidden />
         <div className="clock">
           <span className="clock-label">KST</span>
           <span className="clock-value mono">{formatClock(now, 'KST')}</span>
@@ -77,6 +79,7 @@ export function Header({
 
       {alert && (
         <div className="alert-banner" role="alert">
+          <span className="alert-pulse" aria-hidden />
           <span className="alert-tag">M{formatMag(alert.mag)}</span>
           <span className="alert-text">{alert.place}</span>
           <button

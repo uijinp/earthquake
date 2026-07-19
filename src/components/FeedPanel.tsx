@@ -7,7 +7,9 @@ type Props = {
   earthquakes: Earthquake[]
   newIds: Set<string>
   selectedId: string | null
+  hoverId: string | null
   onSelect: (q: Earthquake) => void
+  onHover: (id: string | null) => void
   isLoading: boolean
   minMag: number
 }
@@ -32,18 +34,27 @@ export function FeedPanel({
   earthquakes,
   newIds,
   selectedId,
+  hoverId,
   onSelect,
+  onHover,
   isLoading,
   minMag,
 }: Props) {
   const [now, setNow] = useState(Date.now())
-  // Mobile default: expanded so newest events stay visible
   const { collapsed, isMobile, toggle } = usePanelCollapsed('qw-feed-collapsed', false)
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 15_000)
     return () => window.clearInterval(t)
   }, [])
+
+  // Keep selected/hover row in view
+  useEffect(() => {
+    const id = selectedId ?? hoverId
+    if (!id) return
+    const el = document.querySelector(`[data-quake-id="${CSS.escape(id)}"]`)
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selectedId, hoverId])
 
   return (
     <aside className={`panel panel-right ${collapsed ? 'is-collapsed' : ''}`}>
@@ -86,21 +97,28 @@ export function FeedPanel({
           </div>
         ) : (
           <ul className="feed-list">
-            {earthquakes.map((q) => {
+            {earthquakes.map((q, idx) => {
               const isNew = newIds.has(q.id)
               const isSel = selectedId === q.id
+              const isHover = hoverId === q.id
               return (
-                <li key={q.id}>
+                <li key={q.id} style={{ animationDelay: `${Math.min(idx, 12) * 28}ms` }} className="feed-row-enter">
                   <button
                     type="button"
+                    data-quake-id={q.id}
                     className={[
                       'feed-item',
                       isNew ? 'is-new' : '',
                       isSel ? 'is-selected' : '',
+                      isHover ? 'is-hover' : '',
                     ]
                       .filter(Boolean)
                       .join(' ')}
                     onClick={() => onSelect(q)}
+                    onMouseEnter={() => onHover(q.id)}
+                    onMouseLeave={() => onHover(null)}
+                    onFocus={() => onHover(q.id)}
+                    onBlur={() => onHover(null)}
                   >
                     <div className={`feed-mag ${magClass(q.mag)} mono`}>
                       {formatMag(q.mag)}
@@ -115,6 +133,9 @@ export function FeedPanel({
                         {isNew && <span className="new-tag">NEW</span>}
                       </div>
                     </div>
+                    <span className="feed-chevron" aria-hidden>
+                      ›
+                    </span>
                   </button>
                 </li>
               )
