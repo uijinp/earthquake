@@ -34,7 +34,7 @@ export function Footer({ lastUpdated, error, eventCount, emscStatus }: Props) {
           EMSC
         </a>
         {' · '}
-        tiles: CARTO dark
+        tiles: Esri Dark Gray
       </span>
       <span className="mono footer-meta">
         {error ? (

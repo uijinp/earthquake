@@ -6,7 +6,7 @@ Global real-time earthquake operations dashboard. Dark SOC-style layout with an 
 
 - **USGS GeoJSON polling** (60s) as the primary catalog — `1h` / `24h` / `7d`
 - **EMSC WebSocket push** for near-realtime inserts/updates (best-effort; app keeps working if the socket drops)
-- Map markers sized/colored by magnitude (CARTO dark tiles via Leaflet)
+- Map markers sized/colored by magnitude (Esri World Dark Gray basemap via Leaflet)
 - Left panel: event counts, max magnitude, M5+, filters, magnitude histogram
 - Right panel: live feed with NEW highlight; click flies the map to the event
 - Header: UTC/KST clocks, dual connection LEDs (USGS + EMSC), optional alert beep
