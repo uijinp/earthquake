@@ -17,7 +17,11 @@ export type Filters = {
   timeRange: TimeRange
 }
 
+/** USGS poll / overall data path */
 export type ConnectionStatus = 'idle' | 'loading' | 'connected' | 'error'
+
+/** EMSC realtime push channel */
+export type EmscStatus = 'connecting' | 'live' | 'error' | 'off'
 
 export type AlertState = {
   id: string

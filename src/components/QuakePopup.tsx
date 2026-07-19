@@ -32,7 +32,7 @@ export function QuakePopup({ quake }: Props) {
       </dl>
       {quake.url && (
         <a href={quake.url} target="_blank" rel="noreferrer" className="popup-link">
-          USGS detail →
+          {quake.source === 'emsc' ? 'EMSC detail →' : 'USGS detail →'}
         </a>
       )}
     </div>

@@ -6,6 +6,7 @@ type Props = {
   filters: Filters
   onFiltersChange: (f: Filters) => void
   earthquakes: Earthquake[]
+  isLoading: boolean
 }
 
 const RANGES: { id: TimeRange; label: string }[] = [
@@ -64,7 +65,13 @@ function MagHistogram({ earthquakes }: { earthquakes: Earthquake[] }) {
   )
 }
 
-export function StatsPanel({ stats, filters, onFiltersChange, earthquakes }: Props) {
+export function StatsPanel({
+  stats,
+  filters,
+  onFiltersChange,
+  earthquakes,
+  isLoading,
+}: Props) {
   return (
     <aside className="panel panel-left">
       <div className="panel-head">
@@ -74,15 +81,27 @@ export function StatsPanel({ stats, filters, onFiltersChange, earthquakes }: Pro
       <div className="stat-tiles">
         <div className="stat-tile">
           <div className="stat-label">Events</div>
-          <div className="stat-value mono">{stats.count}</div>
+          <div className="stat-value mono">
+            {isLoading ? <span className="skeleton sk-stat" /> : stats.count}
+          </div>
         </div>
         <div className="stat-tile">
           <div className="stat-label">Max Mag</div>
-          <div className="stat-value mono">{stats.count ? formatMag(stats.maxMag) : '—'}</div>
+          <div className="stat-value mono">
+            {isLoading ? (
+              <span className="skeleton sk-stat" />
+            ) : stats.count ? (
+              formatMag(stats.maxMag)
+            ) : (
+              '—'
+            )}
+          </div>
         </div>
         <div className="stat-tile accent">
           <div className="stat-label">M5+</div>
-          <div className="stat-value mono">{stats.m5}</div>
+          <div className="stat-value mono">
+            {isLoading ? <span className="skeleton sk-stat" /> : stats.m5}
+          </div>
         </div>
       </div>
 

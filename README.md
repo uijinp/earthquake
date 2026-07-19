@@ -1,32 +1,57 @@
-# React + TypeScript + Vite
+# Quake Watch
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Global real-time earthquake operations dashboard. Dark SOC-style layout with an interactive world map, live event feed, stats, and M5+ alerts.
 
-Currently, two official plugins are available:
+## Features
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **USGS GeoJSON polling** (60s) as the primary catalog — `1h` / `24h` / `7d`
+- **EMSC WebSocket push** for near-realtime inserts/updates (best-effort; app keeps working if the socket drops)
+- Map markers sized/colored by magnitude (CARTO dark tiles via Leaflet)
+- Left panel: event counts, max magnitude, M5+, filters, magnitude histogram
+- Right panel: live feed with NEW highlight; click flies the map to the event
+- Header: UTC/KST clocks, dual connection LEDs (USGS + EMSC), optional alert beep
 
-## React Compiler
+## Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Vite + React + TypeScript
+- Leaflet / react-leaflet
+- CSS variables (no UI framework)
 
-## Expanding the Oxlint configuration
+## Setup
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Build:
+
+```bash
+npm run build
+```
+
+No API keys or environment variables required. Browser talks directly to public USGS and EMSC endpoints.
+
+## Data sources
+
+| Source | Role | Endpoint |
+|---|---|---|
+| USGS | Catalog poll | `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_{hour\|day\|week}.geojson` |
+| EMSC SeismicPortal | Realtime push | `wss://www.seismicportal.eu/standing_order/websocket` |
+
+EMSC events are merged into the list when they are not near-duplicates of an existing USGS event (≈3 min / 0.5° / 1 mag).
+
+## Project layout
+
+```
+src/
+  App.tsx
+  state/useEarthquakes.ts   # poll + websocket + dedup + alerts
+  state/emsc.ts             # EMSC parse + near-duplicate helper
+  components/               # Header, map, feed, stats, footer
+  styles/theme.css
+```
+
+## License
+
+Data © USGS / EMSC. Application code is for this project.

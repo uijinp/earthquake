@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { AlertState, ConnectionStatus } from '../state/types'
+import type { AlertState, ConnectionStatus, EmscStatus } from '../state/types'
 import { formatClock, formatMag } from '../utils/format'
 
 type Props = {
   status: ConnectionStatus
+  emscStatus: EmscStatus
   alert: AlertState
   onDismissAlert: () => void
   soundEnabled: boolean
@@ -11,21 +12,35 @@ type Props = {
   onRefresh: () => void
 }
 
-function statusLabel(status: ConnectionStatus): string {
+function usgsLabel(status: ConnectionStatus): string {
   switch (status) {
     case 'connected':
-      return 'LIVE'
+      return 'USGS'
     case 'loading':
       return 'SYNC'
     case 'error':
-      return 'ERR'
+      return 'USGS!'
     default:
       return 'IDLE'
   }
 }
 
+function emscLabel(status: EmscStatus): string {
+  switch (status) {
+    case 'live':
+      return 'EMSC'
+    case 'connecting':
+      return 'EMSC…'
+    case 'error':
+      return 'EMSC!'
+    default:
+      return 'EMSC'
+  }
+}
+
 export function Header({
   status,
+  emscStatus,
   alert,
   onDismissAlert,
   soundEnabled,
@@ -64,7 +79,12 @@ export function Header({
         <div className="alert-banner" role="alert">
           <span className="alert-tag">M{formatMag(alert.mag)}</span>
           <span className="alert-text">{alert.place}</span>
-          <button type="button" className="alert-dismiss" onClick={onDismissAlert} aria-label="Dismiss">
+          <button
+            type="button"
+            className="alert-dismiss"
+            onClick={onDismissAlert}
+            aria-label="Dismiss alert"
+          >
             ×
           </button>
         </div>
@@ -76,15 +96,24 @@ export function Header({
           className={`icon-btn ${soundEnabled ? 'active' : ''}`}
           onClick={onToggleSound}
           title={soundEnabled ? 'Alert sound on' : 'Alert sound off'}
+          aria-pressed={soundEnabled}
         >
           {soundEnabled ? '🔊' : '🔇'}
         </button>
-        <button type="button" className="icon-btn" onClick={onRefresh} title="Refresh now">
+        <button type="button" className="icon-btn" onClick={onRefresh} title="Refresh USGS feed">
           ↻
         </button>
-        <div className={`status-led status-${status}`} title={status}>
-          <span className="led-dot" />
-          <span className="led-label mono">{statusLabel(status)}</span>
+        <div className="status-cluster" title={`USGS: ${status} · EMSC: ${emscStatus}`}>
+          <div className={`status-led status-${status}`}>
+            <span className="led-dot" />
+            <span className="led-label mono">{usgsLabel(status)}</span>
+          </div>
+          <div
+            className={`status-led status-emsc-${emscStatus === 'live' ? 'connected' : emscStatus === 'connecting' ? 'loading' : 'error'}`}
+          >
+            <span className="led-dot" />
+            <span className="led-label mono">{emscLabel(emscStatus)}</span>
+          </div>
         </div>
       </div>
     </header>

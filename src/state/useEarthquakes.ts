@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  EMSC_RECONNECT_MAX_MS,
+  EMSC_WS_URL,
+  isNearDuplicate,
+  parseEmscMessage,
+} from './emsc'
 import type {
   AlertState,
   ConnectionStatus,
   Earthquake,
+  EmscStatus,
   Filters,
   TimeRange,
 } from './types'
@@ -13,8 +20,15 @@ const USGS_FEEDS: Record<TimeRange, string> = {
   week: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_week.geojson',
 }
 
+const TIME_RANGE_MS: Record<TimeRange, number> = {
+  hour: 60 * 60 * 1000,
+  day: 24 * 60 * 60 * 1000,
+  week: 7 * 24 * 60 * 60 * 1000,
+}
+
 const POLL_MS = 60_000
 const ALERT_MAG = 5.0
+const NEW_HIGHLIGHT_MS = 12_000
 
 type UsgsFeature = {
   id: string
@@ -31,7 +45,7 @@ type UsgsResponse = {
   features?: UsgsFeature[]
 }
 
-function normalizeFeature(f: UsgsFeature): Earthquake | null {
+function normalizeUsgsFeature(f: UsgsFeature): Earthquake | null {
   const coords = f.geometry?.coordinates
   const props = f.properties
   if (!coords || !props || props.mag == null || props.time == null) return null
@@ -69,10 +83,27 @@ function playAlertBeep() {
   }
 }
 
+function withinRange(q: Earthquake, timeRange: TimeRange, now = Date.now()): boolean {
+  return now - q.time <= TIME_RANGE_MS[timeRange]
+}
+
+function mergeCatalogs(usgs: Earthquake[], emsc: Earthquake[]): Earthquake[] {
+  const merged = [...usgs]
+  for (const e of emsc) {
+    if (!usgs.some((u) => isNearDuplicate(u, e))) {
+      merged.push(e)
+    }
+  }
+  merged.sort((a, b) => b.time - a.time)
+  return merged
+}
+
 export function useEarthquakes() {
   const [filters, setFilters] = useState<Filters>({ minMag: 0, timeRange: 'day' })
-  const [raw, setRaw] = useState<Earthquake[]>([])
+  const [usgsQuakes, setUsgsQuakes] = useState<Earthquake[]>([])
+  const [emscQuakes, setEmscQuakes] = useState<Earthquake[]>([])
   const [status, setStatus] = useState<ConnectionStatus>('idle')
+  const [emscStatus, setEmscStatus] = useState<EmscStatus>('connecting')
   const [error, setError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<number | null>(null)
   const [newIds, setNewIds] = useState<Set<string>>(new Set())
@@ -82,74 +113,100 @@ export function useEarthquakes() {
   const [soundEnabled, setSoundEnabled] = useState(false)
 
   const knownIdsRef = useRef<Set<string>>(new Set())
-  const initialLoadRef = useRef(true)
+  const initialUsgsLoadRef = useRef(true)
   const soundEnabledRef = useRef(soundEnabled)
+  const filtersRef = useRef(filters)
+  const usgsRef = useRef(usgsQuakes)
+  const emscRef = useRef(emscQuakes)
+
   soundEnabledRef.current = soundEnabled
+  filtersRef.current = filters
+  usgsRef.current = usgsQuakes
+  emscRef.current = emscQuakes
 
-  const fetchFeed = useCallback(async (timeRange: TimeRange, signal?: AbortSignal) => {
-    setStatus((s) => (s === 'connected' ? s : 'loading'))
-    try {
-      const res = await fetch(USGS_FEEDS[timeRange], { signal })
-      if (!res.ok) throw new Error(`USGS HTTP ${res.status}`)
-      const data = (await res.json()) as UsgsResponse
-      const list: Earthquake[] = []
-      for (const f of data.features ?? []) {
-        const q = normalizeFeature(f)
-        if (q) list.push(q)
-      }
-      list.sort((a, b) => b.time - a.time)
+  const markNewAndMaybeAlert = useCallback((fresh: Earthquake[]) => {
+    if (fresh.length === 0) return
 
-      const nextIds = new Set(list.map((q) => q.id))
-      const fresh: Earthquake[] = []
-      if (!initialLoadRef.current) {
-        for (const q of list) {
-          if (!knownIdsRef.current.has(q.id)) fresh.push(q)
-        }
-      }
+    setNewIds((prev) => {
+      const n = new Set(prev)
+      for (const q of fresh) n.add(q.id)
+      return n
+    })
+    window.setTimeout(() => {
+      setNewIds((prev) => {
+        const n = new Set(prev)
+        for (const q of fresh) n.delete(q.id)
+        return n
+      })
+    }, NEW_HIGHLIGHT_MS)
 
-      knownIdsRef.current = nextIds
-      initialLoadRef.current = false
-      setRaw(list)
-      setLastUpdated(Date.now())
-      setStatus('connected')
-      setError(null)
-
-      if (fresh.length > 0) {
-        setNewIds((prev) => {
-          const n = new Set(prev)
-          for (const q of fresh) n.add(q.id)
-          return n
-        })
-        // Clear highlight after a few seconds
-        window.setTimeout(() => {
-          setNewIds((prev) => {
-            const n = new Set(prev)
-            for (const q of fresh) n.delete(q.id)
-            return n
-          })
-        }, 12_000)
-
-        const big = fresh
-          .filter((q) => q.mag >= ALERT_MAG)
-          .sort((a, b) => b.mag - a.mag)[0]
-        if (big) {
-          setAlert({ id: big.id, mag: big.mag, place: big.place, time: big.time })
-          setFocusTarget(big)
-          setSelectedId(big.id)
-          if (soundEnabledRef.current) playAlertBeep()
-        }
-      }
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return
-      setStatus('error')
-      setError(e instanceof Error ? e.message : 'Fetch failed')
+    const big = fresh
+      .filter((q) => q.mag >= ALERT_MAG)
+      .sort((a, b) => b.mag - a.mag)[0]
+    if (big) {
+      setAlert({ id: big.id, mag: big.mag, place: big.place, time: big.time })
+      setFocusTarget(big)
+      setSelectedId(big.id)
+      if (soundEnabledRef.current) playAlertBeep()
     }
   }, [])
 
-  // Reset known set when time range changes so we don't false-alert on feed swap
+  const fetchFeed = useCallback(
+    async (timeRange: TimeRange, signal?: AbortSignal) => {
+      setStatus((s) => (s === 'connected' ? s : 'loading'))
+      try {
+        const res = await fetch(USGS_FEEDS[timeRange], { signal })
+        if (!res.ok) throw new Error(`USGS HTTP ${res.status}`)
+        const data = (await res.json()) as UsgsResponse
+        const list: Earthquake[] = []
+        for (const f of data.features ?? []) {
+          const q = normalizeUsgsFeature(f)
+          if (q) list.push(q)
+        }
+        list.sort((a, b) => b.time - a.time)
+
+        const fresh: Earthquake[] = []
+        if (!initialUsgsLoadRef.current) {
+          for (const q of list) {
+            if (knownIdsRef.current.has(q.id)) continue
+            // Skip if already seen via EMSC as a near-duplicate
+            const pool = mergeCatalogs(usgsRef.current, emscRef.current)
+            if (pool.some((x) => isNearDuplicate(x, q))) {
+              knownIdsRef.current.add(q.id)
+              continue
+            }
+            fresh.push(q)
+          }
+        }
+
+        for (const q of list) knownIdsRef.current.add(q.id)
+        initialUsgsLoadRef.current = false
+        setUsgsQuakes(list)
+        // Drop EMSC extras that now match USGS or fell outside the window
+        setEmscQuakes((prev) =>
+          prev.filter(
+            (e) =>
+              withinRange(e, timeRange) && !list.some((u) => isNearDuplicate(u, e)),
+          ),
+        )
+        setLastUpdated(Date.now())
+        setStatus('connected')
+        setError(null)
+        markNewAndMaybeAlert(fresh)
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+        setStatus('error')
+        setError(e instanceof Error ? e.message : 'Fetch failed')
+      }
+    },
+    [markNewAndMaybeAlert],
+  )
+
+  // USGS polling — primary catalog
   useEffect(() => {
     knownIdsRef.current = new Set()
-    initialLoadRef.current = true
+    initialUsgsLoadRef.current = true
+    setEmscQuakes([])
     const ac = new AbortController()
     void fetchFeed(filters.timeRange, ac.signal)
     const timer = window.setInterval(() => {
@@ -160,6 +217,90 @@ export function useEarthquakes() {
       window.clearInterval(timer)
     }
   }, [filters.timeRange, fetchFeed])
+
+  // EMSC WebSocket — realtime push (best-effort; app works without it)
+  useEffect(() => {
+    let closed = false
+    let ws: WebSocket | null = null
+    let retry = 0
+    let reconnectTimer: number | undefined
+
+    const scheduleReconnect = () => {
+      if (closed) return
+      const delay = Math.min(EMSC_RECONNECT_MAX_MS, 1000 * 2 ** retry)
+      retry += 1
+      setEmscStatus('error')
+      reconnectTimer = window.setTimeout(connect, delay)
+    }
+
+    const handleMessage = (raw: string) => {
+      const q = parseEmscMessage(raw)
+      if (!q) return
+      if (knownIdsRef.current.has(q.id)) return
+
+      const range = filtersRef.current.timeRange
+      if (!withinRange(q, range)) {
+        knownIdsRef.current.add(q.id)
+        return
+      }
+
+      const pool = mergeCatalogs(usgsRef.current, emscRef.current)
+      if (pool.some((x) => isNearDuplicate(x, q))) {
+        knownIdsRef.current.add(q.id)
+        return
+      }
+
+      knownIdsRef.current.add(q.id)
+      setEmscQuakes((prev) => {
+        const without = prev.filter((e) => e.id !== q.id)
+        return [q, ...without].filter((e) => withinRange(e, range))
+      })
+      setLastUpdated(Date.now())
+      markNewAndMaybeAlert([q])
+    }
+
+    function connect() {
+      if (closed) return
+      setEmscStatus('connecting')
+      try {
+        ws = new WebSocket(EMSC_WS_URL)
+      } catch {
+        scheduleReconnect()
+        return
+      }
+
+      ws.onopen = () => {
+        retry = 0
+        setEmscStatus('live')
+      }
+      ws.onmessage = (ev) => {
+        handleMessage(String(ev.data))
+      }
+      ws.onerror = () => {
+        // Browser fires close after error; reconnect there
+      }
+      ws.onclose = () => {
+        if (!closed) scheduleReconnect()
+      }
+    }
+
+    connect()
+
+    return () => {
+      closed = true
+      if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
+      if (ws) {
+        ws.onclose = null
+        ws.close()
+      }
+      setEmscStatus('off')
+    }
+  }, [markNewAndMaybeAlert])
+
+  const raw = useMemo(
+    () => mergeCatalogs(usgsQuakes, emscQuakes),
+    [usgsQuakes, emscQuakes],
+  )
 
   const earthquakes = useMemo(
     () => raw.filter((q) => q.mag >= filters.minMag),
@@ -182,11 +323,14 @@ export function useEarthquakes() {
 
   const clearFocus = useCallback(() => setFocusTarget(null), [])
 
+  const isInitialLoading = status === 'loading' && usgsQuakes.length === 0
+
   return {
     earthquakes,
     filters,
     setFilters,
     status,
+    emscStatus,
     error,
     lastUpdated,
     newIds,
@@ -200,6 +344,7 @@ export function useEarthquakes() {
     soundEnabled,
     setSoundEnabled,
     stats,
+    isInitialLoading,
     refresh: () => void fetchFeed(filters.timeRange),
   }
 }
