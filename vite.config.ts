@@ -7,4 +7,8 @@ export default defineConfig({
   // Relative base works for GitHub Pages project sites and most static hosts
   // without hard-coding the repository name.
   base: './',
+  server: {
+    // Honor harness-assigned port (falls back to Vite default 5173)
+    port: process.env.PORT ? Number(process.env.PORT) : undefined,
+  },
 })
