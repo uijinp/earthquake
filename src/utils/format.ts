@@ -99,3 +99,12 @@ export function wrapLonToView(lon: number, viewCenterLon: number): number {
   while (x - viewCenterLon < -180) x += 360
   return x
 }
+
+/**
+ * Fold a longitude back into [-180, 180). Map *centers* must stay in-world:
+ * Leaflet places wrapped tiles against an out-of-world pixel origin, which
+ * strands the basemap off-screen.
+ */
+export function normalizeLon(lon: number): number {
+  return ((((lon + 180) % 360) + 360) % 360) - 180
+}

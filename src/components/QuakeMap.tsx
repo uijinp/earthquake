@@ -5,10 +5,16 @@ import {
   Popup,
   TileLayer,
   useMap,
-  useMapEvents,
 } from 'react-leaflet'
+import type { LeafletMouseEvent } from 'leaflet'
 import type { Earthquake } from '../state/types'
-import { formatMag, magColor, magRadius, wrapLonToView } from '../utils/format'
+import {
+  formatMag,
+  magColor,
+  magRadius,
+  normalizeLon,
+  wrapLonToView,
+} from '../utils/format'
 import { QuakeCanvasLayer } from './QuakeCanvasLayer'
 import { QuakePopup } from './QuakePopup'
 
@@ -27,6 +33,9 @@ type Props = {
 const DEFAULT_CENTER: [number, number] = [15, 150]
 const DEFAULT_ZOOM = 2
 
+/** Zoom the map settles at when focusing an event from a wide view */
+const FOCUS_ZOOM = 4
+
 function FocusController({
   target,
   onDone,
@@ -39,9 +48,34 @@ function FocusController({
   useEffect(() => {
     if (!target) return
     const lon = wrapLonToView(target.lon, map.getCenter().lng)
-    map.flyTo([target.lat, lon], Math.max(map.getZoom(), 4), {
-      duration: 1.0,
-    })
+    const dest: [number, number] = [target.lat, lon]
+    const zoom = Math.max(map.getZoom(), FOCUS_ZOOM)
+
+    // Perceptual travel distance: how many viewport-widths the view moves.
+    // A fixed duration makes short hops crawl and half-globe jumps whip past.
+    const travelPx = map
+      .latLngToContainerPoint(map.getCenter())
+      .distanceTo(map.latLngToContainerPoint(dest))
+    const screens = travelPx / Math.max(1, map.getSize().x)
+    const zoomDelta = Math.abs(zoom - map.getZoom())
+
+    if (screens > 1.5) {
+      // Long haul. flyTo's parabola dips below minZoom here, which strands the
+      // tile layer off-screen, and even when it survives the view whips past
+      // half the globe. Cut straight there — one setView, on an in-world
+      // centre, so the move fires a single clean moveend.
+      map.setView([target.lat, normalizeLon(lon)], zoom, { animate: false })
+    } else if (screens < 0.3 && zoomDelta === 0) {
+      // Already close and at the right scale — a plain pan reads as a nudge
+      // instead of a zoom-out/zoom-in swoop.
+      map.panTo(dest, { animate: true, duration: 0.45, easeLinearity: 0.35 })
+    } else {
+      const duration = Math.min(
+        1.4,
+        Math.max(0.7, 0.55 + screens * 0.25 + zoomDelta * 0.12),
+      )
+      map.flyTo(dest, zoom, { duration, easeLinearity: 0.28 })
+    }
     onDone()
   }, [target, map, onDone])
 
@@ -78,26 +112,33 @@ function ViewTracker({
   onViewChangeRef.current = onViewChange
   const lastMoveTs = useRef(0)
 
-  const map = useMapEvents({
-    mousemove(e) {
+  const map = useMap()
+
+  // Bind once. useMapEvents takes a fresh handler object every render, so it
+  // detaches and reattaches on each one — and a non-animated setView fires its
+  // moveend synchronously inside that gap, which silently drops the update.
+  useEffect(() => {
+    const report = () => {
+      const c = map.getCenter()
+      onViewChangeRef.current(c.lat, c.lng, map.getZoom())
+    }
+    const onMouseMove = (e: LeafletMouseEvent) => {
       const now = performance.now()
       if (now - lastMoveTs.current < 100) return
       lastMoveTs.current = now
       onViewChangeRef.current(e.latlng.lat, e.latlng.lng, map.getZoom())
-    },
-    moveend() {
-      const c = map.getCenter()
-      onViewChangeRef.current(c.lat, c.lng, map.getZoom())
-    },
-    zoomend() {
-      const c = map.getCenter()
-      onViewChangeRef.current(c.lat, c.lng, map.getZoom())
-    },
-  })
+    }
 
-  useEffect(() => {
-    const c = map.getCenter()
-    onViewChangeRef.current(c.lat, c.lng, map.getZoom())
+    map.on('mousemove', onMouseMove)
+    map.on('moveend', report)
+    map.on('zoomend', report)
+    report()
+
+    return () => {
+      map.off('mousemove', onMouseMove)
+      map.off('moveend', report)
+      map.off('zoomend', report)
+    }
   }, [map])
 
   return null
