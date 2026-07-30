@@ -52,26 +52,23 @@ export function formatTime(ms: number, tz: 'UTC' | 'KST' = 'UTC'): string {
   }) + ' UTC'
 }
 
-export function formatClock(now: number, tz: 'UTC' | 'KST'): string {
+/** `compact` drops seconds — phone headers have no room for a ticking third field. */
+export function formatClock(
+  now: number,
+  tz: 'UTC' | 'KST',
+  compact = false,
+): string {
   const d = new Date(now)
-  if (tz === 'KST') {
-    return d.toLocaleTimeString('ko-KR', {
-      timeZone: 'Asia/Seoul',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    })
+  const opts: Intl.DateTimeFormatOptions = {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    ...(compact ? {} : { second: '2-digit' }),
   }
-  return (
-    d.toLocaleTimeString('en-GB', {
-      timeZone: 'UTC',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }) + ' UTC'
-  )
+  if (tz === 'KST') {
+    return d.toLocaleTimeString('ko-KR', { ...opts, timeZone: 'Asia/Seoul' })
+  }
+  return d.toLocaleTimeString('en-GB', { ...opts, timeZone: 'UTC' }) + ' UTC'
 }
 
 export function relativeTime(ms: number, now = Date.now()): string {

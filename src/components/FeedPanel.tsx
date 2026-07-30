@@ -12,6 +12,8 @@ type Props = {
   onHover: (id: string | null) => void
   isLoading: boolean
   minMag: number
+  /** Rendered inside the phone bottom sheet, which supplies its own chrome */
+  sheetMode?: boolean
 }
 
 const ROW_H = 62
@@ -42,9 +44,13 @@ export function FeedPanel({
   onHover,
   isLoading,
   minMag,
+  sheetMode = false,
 }: Props) {
   const [now, setNow] = useState(Date.now())
-  const { collapsed, isMobile, toggle } = usePanelCollapsed('qw-feed-collapsed', false)
+  // In the phone sheet the tab bar owns show/hide, so the panel never collapses.
+  const panel = usePanelCollapsed('qw-feed-collapsed', false)
+  const collapsed = sheetMode ? false : panel.collapsed
+  const showToggle = !sheetMode && panel.isMobile
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportH, setViewportH] = useState(400)
@@ -100,16 +106,20 @@ export function FeedPanel({
   }, [selectedId, hoverId, earthquakes])
 
   return (
-    <aside className={`panel panel-right ${collapsed ? 'is-collapsed' : ''}`}>
+    <aside
+      className={`panel panel-right ${collapsed ? 'is-collapsed' : ''} ${
+        sheetMode ? 'in-sheet' : ''
+      }`}
+    >
       <div className="panel-head">
         <h2>Live Feed</h2>
         <div className="panel-head-trail">
           <span className="badge mono">{isLoading ? '…' : earthquakes.length}</span>
-          {isMobile && (
+          {showToggle && (
             <button
               type="button"
               className="panel-toggle"
-              onClick={toggle}
+              onClick={panel.toggle}
               aria-expanded={!collapsed}
               aria-controls="feed-body"
               title={collapsed ? 'Expand feed' : 'Collapse feed'}

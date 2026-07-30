@@ -3,17 +3,47 @@ import { EventTicker } from './components/EventTicker'
 import { FeedPanel } from './components/FeedPanel'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
+import { MobileSheet } from './components/MobileSheet'
 import { QuakeMap } from './components/QuakeMap'
 import { StatsPanel } from './components/StatsPanel'
+import { useIsMobile } from './hooks/useIsMobile'
+import { useMobileSheet } from './hooks/useMobileSheet'
 import { useEarthquakes } from './state/useEarthquakes'
 
 export default function App() {
   const state = useEarthquakes()
   const [hoverId, setHoverId] = useState<string | null>(null)
+  const isMobile = useIsMobile()
+  const sheet = useMobileSheet()
 
   const onHover = useCallback((id: string | null) => {
     setHoverId(id)
   }, [])
+
+  const statsPanel = (
+    <StatsPanel
+      stats={state.stats}
+      filters={state.filters}
+      onFiltersChange={state.setFilters}
+      earthquakes={state.earthquakes}
+      isLoading={state.isInitialLoading}
+      sheetMode={isMobile}
+    />
+  )
+
+  const feedPanel = (
+    <FeedPanel
+      earthquakes={state.earthquakes}
+      newIds={state.newIds}
+      selectedId={state.selectedId}
+      hoverId={hoverId}
+      onSelect={state.selectQuake}
+      onHover={onHover}
+      isLoading={state.isInitialLoading}
+      minMag={state.filters.minMag}
+      sheetMode={isMobile}
+    />
+  )
 
   return (
     <div className={`app-shell ${state.alert ? 'has-alert' : ''}`}>
@@ -28,14 +58,8 @@ export default function App() {
         onRefresh={state.refresh}
       />
 
-      <div className="app-body">
-        <StatsPanel
-          stats={state.stats}
-          filters={state.filters}
-          onFiltersChange={state.setFilters}
-          earthquakes={state.earthquakes}
-          isLoading={state.isInitialLoading}
-        />
+      <div className={`app-body ${isMobile ? 'is-mobile' : ''}`}>
+        {!isMobile && statsPanel}
 
         <main className="map-area">
           {state.isInitialLoading && (
@@ -63,16 +87,20 @@ export default function App() {
           />
         </main>
 
-        <FeedPanel
-          earthquakes={state.earthquakes}
-          newIds={state.newIds}
-          selectedId={state.selectedId}
-          hoverId={hoverId}
-          onSelect={state.selectQuake}
-          onHover={onHover}
-          isLoading={state.isInitialLoading}
-          minMag={state.filters.minMag}
-        />
+        {isMobile ? (
+          <MobileSheet
+            tab={sheet.tab}
+            onSelectTab={sheet.selectTab}
+            open={sheet.open}
+            onToggleOpen={sheet.toggleOpen}
+            feedCount={state.earthquakes.length}
+            isLoading={state.isInitialLoading}
+          >
+            {sheet.tab === 'feed' ? feedPanel : statsPanel}
+          </MobileSheet>
+        ) : (
+          feedPanel
+        )}
       </div>
 
       <Footer

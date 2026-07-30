@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useIsMobile } from '../hooks/useIsMobile'
 import type { AlertState, ConnectionStatus, EmscStatus } from '../state/types'
 import { formatClock, formatMag } from '../utils/format'
 
@@ -50,6 +51,7 @@ export function Header({
   onRefresh,
 }: Props) {
   const [now, setNow] = useState(Date.now())
+  const isMobile = useIsMobile()
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000)
@@ -70,12 +72,12 @@ export function Header({
       <div className="header-clocks">
         <div className="clock">
           <span className="clock-label">UTC</span>
-          <span className="clock-value mono">{formatClock(now, 'UTC')}</span>
+          <span className="clock-value mono">{formatClock(now, 'UTC', isMobile)}</span>
         </div>
         <div className="clock clock-divider" aria-hidden />
         <div className="clock">
           <span className="clock-label">KST</span>
-          <span className="clock-value mono">{formatClock(now, 'KST')}</span>
+          <span className="clock-value mono">{formatClock(now, 'KST', isMobile)}</span>
         </div>
       </div>
 

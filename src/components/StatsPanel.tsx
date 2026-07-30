@@ -10,6 +10,8 @@ type Props = {
   onFiltersChange: (f: Filters) => void
   earthquakes: Earthquake[]
   isLoading: boolean
+  /** Rendered inside the phone bottom sheet, which supplies its own chrome */
+  sheetMode?: boolean
 }
 
 const RANGES: { id: TimeRange; label: string }[] = [
@@ -141,14 +143,22 @@ export function StatsPanel({
   onFiltersChange,
   earthquakes,
   isLoading,
+  sheetMode = false,
 }: Props) {
-  const { collapsed, isMobile, toggle } = usePanelCollapsed('qw-overview-collapsed', true)
+  // In the phone sheet the tab bar owns show/hide, so the panel never collapses.
+  const panel = usePanelCollapsed('qw-overview-collapsed', true)
+  const collapsed = sheetMode ? false : panel.collapsed
+  const showToggle = !sheetMode && panel.isMobile
   const animCount = useAnimatedNumber(isLoading ? 0 : stats.count)
   const animMax = useAnimatedNumber(isLoading ? 0 : stats.maxMag)
   const animM5 = useAnimatedNumber(isLoading ? 0 : stats.m5)
 
   return (
-    <aside className={`panel panel-left ${collapsed ? 'is-collapsed' : ''}`}>
+    <aside
+      className={`panel panel-left ${collapsed ? 'is-collapsed' : ''} ${
+        sheetMode ? 'in-sheet' : ''
+      }`}
+    >
       <div className="panel-head">
         <h2>Overview</h2>
         <div className="panel-head-trail">
@@ -161,11 +171,11 @@ export function StatsPanel({
               M5+ {stats.m5}
             </span>
           )}
-          {isMobile && (
+          {showToggle && (
             <button
               type="button"
               className="panel-toggle"
-              onClick={toggle}
+              onClick={panel.toggle}
               aria-expanded={!collapsed}
               aria-controls="overview-body"
               title={collapsed ? 'Expand overview' : 'Collapse overview'}
