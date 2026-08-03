@@ -1,6 +1,6 @@
 # HANDOFF — 전세계 실시간 지진 관제 대시보드 (Quake Watch)
 
-> 최종 갱신: 2026-07-30 12:40 / by Claude Code
+> 최종 갱신: 2026-08-03 22:05 / by Claude Code
 
 ## 목표
 
@@ -28,7 +28,10 @@
       7d 필터 전환(→404건), 피드 클릭 → flyTo + 마커 LOCK, EMSC push live 정상. 아래 "실행 검증 관찰" 참조
 - [x] 피드 클릭 시 지도 이동 개선 + 경도 래핑 버그 수정 (Claude Code, 2026-07-29) — 아래 "지도 포커스 이동 수정" 참조
 - [x] 스마트폰 반응형 재설계 (Claude Code, 2026-07-30) — 바텀시트 + 탭 구조. 아래 "모바일 반응형 재설계" 참조
-- [ ] **← 다음 작업**: GitHub Settings → Pages → Source = GitHub Actions 로 첫 배포 활성화
+- [x] **운영 서비스 개시** (Claude Code, 2026-08-03) — https://test.uijin.kr/quake_watch/
+      nginx 정적 서빙, 포트 미사용. 아래 "서버 배포" 참조
+- [ ] **← 다음 작업**: 없음. 다음 작업이 생기면 여기에 적을 것
+- [ ] (선택) GitHub Settings → Pages → Source = GitHub Actions (레포에 워크플로는 있으나 미활성)
 - [ ] (선택) Cloudflare Pages / Netlify 연동
 
 ## 방금 한 일 + 결정 이유
@@ -55,23 +58,37 @@
   `/opt` 자체도 root 소유라 디렉터리 생성·소유권 이전은 사용자가 sudo로 수행함.
 - 전송: `rsync -az --delete`, 제외 = `node_modules/ dist/ .omc/ src.zip .DS_Store .claude/`
 - 빌드: 서버에서 `npm ci && npm run build` (취약점 0)
-- 구동: `setsid nohup npx vite preview --host 0.0.0.0 --port 8095 --strictPort`
-  - 로그 `/opt/quake_watch/serve.log`, 중지 `pkill -f "vite preview.*8095"`
-- 공개 URL: **http://121.78.128.204:8095** (폰·데스크톱 모두 실동작 확인, 콘솔 에러 0)
+- **서빙: nginx 정적 (포트 미사용)** — 공개 URL **https://test.uijin.kr/quake_watch/**
+  - 설정: `nginx-quake_watch.conf` (레포에 있음 → 서버 `/opt/quake_watch/`에 복사)
+  - `/etc/nginx/conf.d/test.conf`의 server 블록에 `include /opt/quake_watch/nginx-quake_watch.conf;`
+    한 줄 추가 (root 소유라 사용자가 sudo로 수행함). 이 서버는 앱 디렉터리에 conf 를 두고
+    include 하는 방식이 관례임 (dailymint·dailywork 동일).
+  - `alias /opt/quake_watch/dist/` 로 직접 서빙. SELinux Disabled, `/opt`·앱 디렉터리 755,
+    파일 644 라 nginx 사용자가 읽을 수 있음.
+  - 자산은 파일명 해시가 있어 `immutable` 영구 캐시, `index.html` 은 `no-cache` 로 분리.
+  - 검증: `/quake_watch` → 301, 페이지 200, JS/CSS gzip(379KB→약 116KB), 딥링크 폴백 200,
+    EMSC wss 가 HTTPS 에서 정상(push live), 콘솔 에러 0.
 
-포트 선정 근거 — 이 서버는 포트가 빽빽하고 **방화벽이 화이트리스트 방식**임:
+**재배포**: `rsync` 후 서버에서 `cd /opt/quake_watch && npm ci && npm run build`.
+nginx 는 파일을 그때그때 읽으므로 reload 조차 불필요.
+
+포트를 쓰지 않는 이유 — 이 서버는 포트가 빽빽하고 **방화벽이 화이트리스트 방식**임:
 - 점유: 80 111 443 2222 3000 3100 5432 8080–8085 8087 8088 8090 8092 8094 8097
-- nginx conf 예약분까지 피해 8095 선택. 외부 노출은 사용자가 sudo로
-  `firewall-cmd --add-port=8095/tcp --permanent && firewall-cmd --reload` 실행함.
-- 참고: 8080은 프로세스가 떠 있어도 방화벽에서 막힘(REJECT). 새 포트를 쓸 때마다 방화벽
-  개방이 필요하며 조회조차 root 권한이 필요함.
+- 게다가 nginx conf 에만 있고 지금은 꺼진 포트도 있음(dailywork 8787). ss 스캔만으로는
+  안전한 포트를 확정할 수 없음.
+- 8080 은 프로세스가 떠 있어도 방화벽에서 막힘(REJECT). 새 포트는 매번 sudo 로
+  `firewall-cmd --add-port=...` 개방이 필요하고 조회조차 root 권한이 필요함.
+- 정적 서빙으로 가면 이 문제가 전부 사라지고 재부팅 내성도 공짜로 얻음.
 
-미완 / 주의:
-- `nohup` 프로세스라 **재부팅 시 죽음**. 상시 운영하려면 systemd 유닛 필요(설치는 sudo).
-- `vite preview`는 운영용 서버가 아님. 기존 `*.uijin.kr`처럼 nginx 리버스 프록시 + TLS로
-  올리는 편이 정석(설정 파일 배치에 sudo 필요).
-- 배포한 소스는 **커밋되지 않은 워킹 트리 상태**(모바일 반응형 + 지도 포커스 수정 포함).
-  서버 `/opt/quake_watch`의 git도 동일하게 dirty 상태임.
+폐기된 접근 (다시 시도하지 말 것):
+- `vite preview` 를 8095 에 띄워 직접 노출 → 위 nginx 방식으로 **대체됨**. 프로세스 종료·
+  포트 반납 완료(2026-08-03). 상주 프로세스라 재부팅에 죽고 방화벽 개방이 매번 필요했음.
+- 최초에 `setsid nohup ... &` 로 띄웠더니 SSH 세션이 타임아웃으로 끊길 때 함께 죽었음.
+  분리하려면 `setsid --fork` + 표준 입출력 리다이렉트가 필요(PPID 1 확인). 정적 서빙으로
+  전환해 더 이상 해당 없음.
+- `pkill -f "vite preview.*8095"` 를 ssh 원격 명령으로 실행하면 **패턴이 자기 자신의
+  bash 커맨드라인에 매치**되어 SSH 세션이 먼저 죽고 출력이 사라짐. `[v]ite` 처럼 대괄호로
+  회피할 것.
 
 ## 모바일 반응형 재설계 (2026-07-30, Claude Code)
 
